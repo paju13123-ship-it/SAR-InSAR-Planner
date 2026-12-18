@@ -1,0 +1,70 @@
+name: Publish SAR planner
+
+on:
+  push:
+    branches: [main]
+    paths: ['*.mvp.html']
+  workflow_dispatch:
+    inputs:
+      release_v1:
+        description: 'Publish the verified v1.0.0 HTML download'
+        type: boolean
+        default: false
+
+permissions: {}
+
+jobs:
+  pages:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    concurrency: sar-planner-pages
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Stage only the browser application
+        run: |
+          mkdir site
+          cp -- "SAR영상검색과InSAR관측설계.mvp.html" site/index.html
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+  release:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.release_v1
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION_COMMIT: 68c3f2868abd67f151d9a454d726601ad3688b58
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.VERSION_COMMIT }}
+          persist-credentials: false
+      - name: Verify the original standalone HTML
+        run: |
+          cp -- "SAR영상검색과InSAR관측설계.mvp.html" SAR-InSAR-Planner.html
+          echo 'ffcfb9f8d856c0b65fad2e8bdf6600d7f63b41c1ed9cd2dc141d0a64cd914e3a  SAR-InSAR-Planner.html' | sha256sum -c -
+      - name: Publish the download once
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view v1.0.0 >/dev/null 2>&1; then exit 0; fi
+          gh release create v1.0.0 SAR-InSAR-Planner.html \
+            --target "$VERSION_COMMIT" \
+            --title 'SAR 영상 검색과 InSAR 관측 설계 v1.0.0' \
+            --notes '아래 Assets에서 **SAR-InSAR-Planner.html**을 내려받아 Chrome 또는 Edge에서 여세요. 설치 없이 사용할 수 있습니다.
+
+          첫 화면에서 **교수님 데모용 예시**를 누르면 간사이공항 촬영 범위와 간섭쌍 후보를 확인할 수 있습니다. 새 지역을 검색하려면 인터넷 연결이 필요합니다.
+
+          [웹에서 바로 실행](https://paju13123-ship-it.github.io/SAR-InSAR-Planner/)'
